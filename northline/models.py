@@ -44,6 +44,7 @@ class Instrument(Base):
     __tablename__ = "instruments"
     __table_args__ = (
         UniqueConstraint("customer_id", "asset_tag", name="uq_instrument_customer_tag"),
+        Index("ix_instruments_next_due", "next_due_on"),
         CheckConstraint("tolerance > 0", name="positive_tolerance"),
         CheckConstraint("interval_months between 1 and 60", name="valid_service_interval"),
     )
@@ -68,6 +69,7 @@ class Job(Base):
             name="job_state",
         ),
         CheckConstraint("outcome in ('pass','fail')", name="job_outcome"),
+        CheckConstraint("priority in ('standard', 'expedite')", name="job_priority"),
         Index(
             "ix_jobs_instrument_open",
             "instrument_id",
@@ -82,6 +84,8 @@ class Job(Base):
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     received_by_id: Mapped[int] = mapped_column(ForeignKey("staff.id"))
     assigned_to_id: Mapped[int | None] = mapped_column(ForeignKey("staff.id"))
+    priority: Mapped[str] = mapped_column(String(12), server_default="standard")
+    target_on: Mapped[date | None]
     customer_ref: Mapped[str | None] = mapped_column(String(60))
     intake_note: Mapped[str] = mapped_column(String(500))
     unit: Mapped[str] = mapped_column(String(16))

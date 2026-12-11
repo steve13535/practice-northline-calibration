@@ -51,7 +51,12 @@ class InstrumentView(View):
     next_due_on: date | None
 
 
+Priority = Literal["standard", "expedite"]
+
+
 class Booking(Input):
+    priority: Priority = "standard"
+    target_on: date | None = None
     instrument_id: int = Field(gt=0)
     customer_ref: Reference | None = None
     intake_note: Note
@@ -68,6 +73,8 @@ class Reason(Input):
 
 
 class JobView(View):
+    priority: Priority
+    target_on: date | None
     id: int
     instrument_id: int
     state: State
@@ -133,3 +140,27 @@ class CertificateView(View):
     number: str
     released_at: datetime
     document: CertificateBody
+
+
+class BenchItem(View):
+    job_id: int
+    customer: str
+    asset_tag: str
+    state: State
+    priority: Priority
+    target_on: date | None
+    late: bool
+
+
+class RecallItem(View):
+    instrument_id: int
+    asset_tag: str
+    customer_code: str
+    customer: str
+    serial_number: str
+    next_due_on: date
+
+
+class ServicePlan(Input):
+    tolerance: Tolerance
+    interval_months: Interval
