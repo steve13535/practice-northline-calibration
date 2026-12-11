@@ -1,0 +1,35 @@
+name: Workshop checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  workshop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the local service
+        run: docker compose up --build --wait --wait-timeout 180
+      - name: Load sample records and check the API
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose exec -T api python -m northline.cli seed
+          docker compose exec -T api python -m northline.cli seed | grep -F 'Demo records already present.'
+          curl --fail --silent http://127.0.0.1:8080/health/ready
+          desk_token="$(docker compose exec -T api python -m northline.cli token desk)"
+          echo "::add-mask::$desk_token"
+          curl --fail --silent -H "Authorization: Bearer $desk_token" http://127.0.0.1:8080/api/v1/customers | python -c 'import json,sys; assert len(json.load(sys.stdin)) == 4'
+      - name: Check migrations, style and tests on the test database
+        run: docker compose --profile test run --build --rm test
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose --profile test logs --no-color
+      - name: Stop services
+        if: always()
+        run: docker compose --profile test down --volumes

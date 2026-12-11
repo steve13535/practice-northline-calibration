@@ -1,0 +1,64 @@
+name: northline-calibration
+
+x-postgres: &postgres
+  image: postgres:16-alpine
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U northline -d $$POSTGRES_DB"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+services:
+  db:
+    <<: *postgres
+    environment:
+      POSTGRES_USER: northline
+      POSTGRES_PASSWORD: local_workshop
+      POSTGRES_DB: northline
+    volumes:
+      - workshop-db:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: .
+      target: runtime
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://northline:local_workshop@db:5432/northline
+      NORTHLINE_LOG_LEVEL: ${NORTHLINE_LOG_LEVEL:-INFO}
+    ports:
+      - "127.0.0.1:${NORTHLINE_PORT:-8080}:8000"
+    command: ["sh", "-ec", "alembic upgrade head && exec uvicorn northline.main:app --host 0.0.0.0 --port 8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/ready', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  test-db:
+    <<: *postgres
+    profiles: [test]
+    environment:
+      POSTGRES_USER: northline
+      POSTGRES_PASSWORD: local_tests
+      POSTGRES_DB: northline_test
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  test:
+    profiles: [test]
+    build:
+      context: .
+      target: test
+    depends_on:
+      test-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://northline:local_tests@test-db:5432/northline_test
+      TEST_DATABASE_URL: postgresql+psycopg://northline:local_tests@test-db:5432/northline_test
+    command: ["sh", "-ec", "alembic upgrade head && alembic check && ruff check . && ruff format --check . && python -m pytest -q"]
+
+volumes:
+  workshop-db:
