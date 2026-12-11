@@ -6,8 +6,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from northline.errors import Conflict, Missing, is_constraint
-from northline.models import Instrument, Job, JobEvent, Staff
-from northline.schemas import Booking, PaperCompletion
+from northline.models import Instrument, Job, JobEvent, Reading, Staff
+from northline.schemas import Booking, DigitalCompletion, PaperCompletion
 
 
 def event(db: Session, job: Job, actor: Staff, at: datetime, note: str | None = None) -> None:
@@ -54,13 +54,22 @@ def start(db: Session, job_id: int, actor: Staff, at: datetime) -> Job:
     return job
 
 
-def complete(db: Session, job_id: int, data: PaperCompletion, actor: Staff, at: datetime) -> Job:
+def complete(
+    db: Session, job_id: int, data: PaperCompletion | DigitalCompletion, actor: Staff, at: datetime
+) -> Job:
     job = in_state(db, job_id, "on_bench")
     if job.assigned_to_id != actor.id:
         raise HTTPException(403, "Only the assigned technician can submit this job.")
-    job.state = "closed"
-    job.outcome = data.outcome
-    job.paper_reference = data.paper_reference
+    job.state = "awaiting_review"
+    if isinstance(data, PaperCompletion):
+        job.outcome = data.outcome
+        job.paper_reference = data.paper_reference
+    else:
+        job.outcome = "pass"
+        for position, point in enumerate(data.readings, start=1):
+            db.add(Reading(job_id=job.id, position=position, **point.model_dump()))
+            if abs(point.observed - point.nominal) > job.tolerance:
+                job.outcome = "fail"
     job.completed_at = at
     event(db, job, actor, at, data.note)
     return job

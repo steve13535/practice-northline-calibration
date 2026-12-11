@@ -6,7 +6,15 @@ from sqlalchemy import select
 from northline.access import DB, Actor, Desk, Technician
 from northline.errors import Missing
 from northline.models import Job, JobEvent
-from northline.schemas import Booking, EventView, JobView, PaperCompletion, Reason, State
+from northline.schemas import (
+    Booking,
+    DigitalCompletion,
+    EventView,
+    JobView,
+    PaperCompletion,
+    Reason,
+    State,
+)
 from northline.services import workshop
 
 router = APIRouter(prefix="/jobs", tags=["Workshop"])
@@ -65,7 +73,7 @@ def start(job_id: int, db: DB, actor: Technician):
 
 
 @router.post("/{job_id}/complete", response_model=JobView)
-def finish(job_id: int, data: PaperCompletion, db: DB, actor: Technician):
+def finish(job_id: int, data: PaperCompletion | DigitalCompletion, db: DB, actor: Technician):
     job = workshop.complete(db, job_id, data, actor, datetime.now(UTC))
     db.commit()
     return job

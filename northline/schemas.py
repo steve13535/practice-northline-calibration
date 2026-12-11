@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -12,7 +12,7 @@ Unit = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 Tolerance = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=4)]
 Interval = Annotated[int, Field(ge=1, le=60)]
 Outcome = Literal["pass", "fail"]
-State = Literal["received", "on_bench", "closed", "cancelled"]
+State = Literal["received", "on_bench", "awaiting_review", "closed", "cancelled"]
 
 
 class Input(BaseModel):
@@ -48,6 +48,7 @@ class InstrumentView(View):
     unit: str
     tolerance: Decimal
     interval_months: int
+    next_due_on: date | None
 
 
 class Booking(Input):
@@ -88,3 +89,47 @@ class EventView(View):
     occurred_at: datetime
     actor_id: int
     note: str | None
+
+
+Magnitude = Annotated[Decimal, Field(max_digits=12, decimal_places=4)]
+
+
+class Measurement(Input):
+    label: Reference
+    nominal: Magnitude
+    observed: Magnitude
+
+
+class DigitalCompletion(Input):
+    readings: list[Measurement] = Field(min_length=1, max_length=32)
+    note: Note | None = None
+
+
+class ReadingView(View):
+    position: int
+    label: str
+    nominal: Decimal
+    observed: Decimal
+
+
+class CertificateBody(View):
+    customer: str
+    asset_tag: str
+    serial_number: str
+    description: str
+    unit: str
+    tolerance: Decimal
+    outcome: Outcome
+    performed_on: date
+    next_due_on: date | None
+    technician: str
+    released_by: str
+    paper_reference: str | None
+    readings: list[ReadingView]
+
+
+class CertificateView(View):
+    job_id: int
+    number: str
+    released_at: datetime
+    document: CertificateBody
